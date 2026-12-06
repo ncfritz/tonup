@@ -1,0 +1,7 @@
+{
+  "name": "watch-link",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WatchConnectivity between TU Capture and its Apple Watch app (docs/plan/capture-lab.md › Apple Watch)",
+  "main": "index.ts"
+}

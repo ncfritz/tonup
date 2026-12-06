@@ -29,6 +29,8 @@ export interface CaptureState {
   valuesInput: 'board' | 'keypad';
   /** Home's past sessions: all of them, or only those not synced with Lab. */
   sessionsShown: 'all' | 'unsynced';
+  /** The last session's tags: a session started from the watch gets them. */
+  lastTags: string[];
 }
 
 export interface ReadTally {
@@ -50,6 +52,7 @@ const DEFAULTS: CaptureState = {
   sessionsShown: 'all',
   readsSinceBlind: 0,
   readTally: NO_READS,
+  lastTags: [],
 };
 
 interface Actions {
@@ -71,7 +74,7 @@ export const useCapture = create<CaptureState & Actions>((set, get) => {
   const update = (change: Partial<CaptureState>) => {
     set(change);
     const { labUrl, prefill, session, visits, theme, appearance, valuesInput } = get();
-    const { readsSinceBlind, readTally, sessionsShown } = get();
+    const { readsSinceBlind, readTally, sessionsShown, lastTags } = get();
     persist({
       labUrl,
       prefill,
@@ -83,12 +86,14 @@ export const useCapture = create<CaptureState & Actions>((set, get) => {
       sessionsShown,
       readsSinceBlind,
       readTally,
+      lastTags,
     });
   };
   return {
     ...DEFAULTS,
     set: update,
-    startSession: (session) => update({ session, visits: 0, readTally: NO_READS }),
+    startSession: (session) =>
+      update({ session, visits: 0, readTally: NO_READS, lastTags: session.tags }),
     setPlan: (sessionId, plan) => {
       const session = get().session;
       if (session?.id === sessionId) update({ session: { ...session, plan } });
@@ -131,6 +136,7 @@ export function hydrateCapture() {
       if (saved.sessionsShown && !['all', 'unsynced'].includes(saved.sessionsShown)) {
         delete saved.sessionsShown;
       }
+      if (saved.lastTags && !Array.isArray(saved.lastTags)) delete saved.lastTags;
       useCapture.setState({ ...DEFAULTS, ...saved });
     }
   } catch {

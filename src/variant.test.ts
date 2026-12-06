@@ -53,6 +53,16 @@ describe('app variants', () => {
     expect(c.ios?.infoPlist?.UIFileSharingEnabled).toBeUndefined();
   });
 
+  it('only Capture has the Apple Watch app and its link; Ton Up leaves them out', () => {
+    expect(pluginNames(configFor('capture'))).toContain('@bacons/apple-targets');
+    const tonUp = configFor(undefined);
+    expect(pluginNames(tonUp)).not.toContain('@bacons/apple-targets');
+    const exclude = (tonUp.plugins ?? []).find(
+      (p) => Array.isArray(p) && p[0] === './plugins/with-autolinking-exclude',
+    )?.[1]?.exclude;
+    expect(exclude).toEqual(expect.arrayContaining(['watch-link', '@bacons/apple-targets']));
+  });
+
   it('each variant writes itself into the Xcode environment', () => {
     for (const v of ['tonup', 'capture'] as const) {
       const c = configFor(v);

@@ -100,8 +100,12 @@ function tonUp(config: ConfigContext['config']): ExpoConfig {
       // Xcode runs buy Pro against storekit/TonUp.storekit.
       './plugins/with-storekit-config',
       ['./plugins/with-app-variant', { variant: 'tonup' }],
-      // TU Capture's Live Activity stays out of Ton Up (docs/plan/capture-lab.md › Live Activity).
-      ['./plugins/with-autolinking-exclude', { exclude: ['expo-widgets', '@expo/ui'] }],
+      // TU Capture's Live Activity and watch link stay out of Ton Up (docs/plan/capture-lab.md ›
+      // Live Activity, Apple Watch).
+      [
+        './plugins/with-autolinking-exclude',
+        { exclude: ['expo-widgets', '@expo/ui', 'watch-link', '@bacons/apple-targets'] },
+      ],
       ['expo-build-properties', { ios: { deploymentTarget: '18.0' } }],
       splash('./assets/splash.png'),
     ],
@@ -144,6 +148,9 @@ function capture(config: ConfigContext['config']): ExpoConfig {
       // Lab through APNs (docs/plan/capture-lab.md › Live Activity; ADR 0013).
       ['./plugins/with-team-everywhere', { teamId: APPLE_TEAM_ID }],
       ['expo-widgets', { enablePushNotifications: true, frequentUpdates: true }],
+      // The Apple Watch app (targets/watch): a remote for the phone on its stand, over
+      // WatchConnectivity (docs/plan/capture-lab.md › Apple Watch).
+      ['@bacons/apple-targets', { appleTeamId: APPLE_TEAM_ID }],
       ['expo-build-properties', { ios: { deploymentTarget: '18.0' } }],
       // Its own launch art and icon: the lab board through a viewfinder (docs/design/brand.md).
       splash('./assets/capture/splash.png'),

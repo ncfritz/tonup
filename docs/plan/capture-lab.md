@@ -250,6 +250,18 @@ A Lab run shows on the phone's Lock Screen and in the Dynamic Island while it go
 - **Not in Ton Up:** its build leaves `expo-widgets` and `@expo/ui` out of autolinking (`plugins/with-autolinking-exclude.js`), so it has no widget extension or push entitlement.
 - **Setup:** Lab's README › Live Activity (the APNs key), then `pnpm capture:sync` and a Capture build; allow Live Activities for TU Capture in iOS Settings if asked.
 
+## Apple Watch
+
+A remote for the phone on its stand, so a session can be shot without walking to the phone between visits. Mocked on the Ton Up Lab canvas (TU Capture on Apple Watch).
+
+- **What it does:** with no session open, Start session, with the last session's tags. With one open: the time shooting, the visits and how many are still to label, the last visit's values and total (and which model reads, when reads are on); Record visit; End session (confirmed, red). Record visit snaps at once. With reads off (or no read of the photo) the photo is saved to label later: "Snapped and saved", with Undo, back to the session on its own. With reads on (Lab's plan for the session, the active model), the model's read shows: the values, unsure darts amber with why, the total; Save with these values (labelled as a confirmed read, sent to Lab) or Just save the visit (to label later). A read the watch never answers is kept to label later. Blind checks stay on the phone: they need the values entered first.
+- **The camera:** iPhone only takes photos with the app open, so the session screen lends its camera to the watch while it shows (`setWatchCamera`) and keeps the phone awake (`expo-keep-awake`). Without it (another screen, the app in the background, no session screen) the watch shows "Phone isn't ready".
+- **On the phone:** `src/features/capture-lab/watch.ts` turns the watch's commands (`start`, `snap`, `save {id, withValues}`, `undo {id}`, `end`) into the session's own code (`start`/`startRead`, `labelFile` into the outbox, or a draft) and builds what the watch shows (`WatchState`); tests beside it. `WatchLinkWatch` in Capture's root wires it to `modules/watch-link`, a small Expo module around `WCSession`: commands in as messages (or user info, queued until JS listens), the state out as the application context, replies (`saved`, `read`, `undone`, `notReady`, `failed`) as messages.
+- **On the watch:** `targets/watch`, a SwiftUI watchOS 10 app (`WatchModel` for the connection, `Views.swift` for the screens) in Ton Up's Training dark colours, built into TU Capture by `@bacons/apple-targets` (bundle ID `…capture.watchkitapp`).
+- **Nothing leaves the two devices** (ADR 0001): WatchConnectivity only, no network code.
+- **Not in Ton Up:** only Capture's config adds `@bacons/apple-targets`; Ton Up's build leaves `watch-link` and `@bacons/apple-targets` out of autolinking.
+- **Setup:** `pnpm install`, `pnpm capture:sync`, then build. The watch app installs with TU Capture when the watch has automatic app install on (otherwise from the Watch app on the phone). Its prebuild writes `targets/watch/Assets.xcassets` and `Info.plist`, which git ignores.
+
 ## Shipping a model in Ton Up
 
 Not automated: copy the chosen model's `DartKeypoints.mlpackage` into `modules/dart-vision/ios/Models`, add the DeepDarts credit to the acknowledgements, and build. The bar is in [snap-to-score.md](snap-to-score.md#accuracy-bar), measured by a Lab verification run.

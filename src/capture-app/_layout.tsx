@@ -13,6 +13,7 @@ import { StyleSheet, UnistylesRuntime, useUnistyles } from 'react-native-unistyl
 import { LabHealthWatch } from '@/features/capture-lab/LabPill';
 import { LiveActivityWatch } from '@/features/capture-lab/liveActivity';
 import { hydrateCapture, useCapture } from '@/features/capture-lab/store';
+import { WatchLinkWatch } from '@/features/capture-lab/WatchLink';
 import i18next, { initI18n } from '@/i18n';
 import capture from '@/i18n/locales/en/capture.json';
 import { FONT_ASSETS } from '@/theme/fonts';
@@ -51,6 +52,7 @@ export default function CaptureLayout() {
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
       <LabHealthWatch />
       <LiveActivityWatch />
+      <WatchLinkWatch />
       <ThemeProvider value={navTheme}>
         <Stack
           screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.colors.bg } }}

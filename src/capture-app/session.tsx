@@ -1,6 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Redirect, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Linking, useWindowDimensions, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -11,6 +12,7 @@ import { prefillFor } from '@/features/capture-lab/queue';
 import { TagChips, toggleTag as toggled, type TagKey } from '@/features/capture-lab/SessionBits';
 import { cropToSquare } from '@/features/capture-lab/square';
 import { useCapture, useLaterNote, useShot } from '@/features/capture-lab/store';
+import { setWatchCamera } from '@/features/capture-lab/watch';
 import { LabPill } from '@/features/capture-lab/LabPill';
 import { haptics } from '@/services/haptics';
 import { Button, Header, Icon, Pressable, Screen, Text } from '@/ui';
@@ -52,6 +54,28 @@ export default function CaptureSession() {
       return { saved: 0, toLabel: 0, last: null };
     }
   }, [sessionId, visits, laterDraft]);
+
+  // The watch snaps with this screen's camera (capture-lab.md › Apple Watch): iPhone only takes
+  // photos with the app open, so the camera is the watch's while this screen shows, and the
+  // phone stays awake on its stand.
+  const [cameraReady, setCameraReady] = useState(false);
+  const granted = !!permission?.granted;
+  useFocusEffect(
+    useCallback(() => {
+      if (!granted || !cameraReady) return;
+      const tag = 'capture-session';
+      void activateKeepAwakeAsync(tag).catch(() => {});
+      setWatchCamera(async () => {
+        if (!camera.current) return null;
+        const shot = await camera.current.takePictureAsync({ quality: 0.95, shutterSound: false });
+        return cropToSquare(shot.uri);
+      });
+      return () => {
+        setWatchCamera(null);
+        void deactivateKeepAwake(tag).catch(() => {});
+      };
+    }, [granted, cameraReady]),
+  );
 
   const undoLater = () => {
     if (!laterDraft) return;
@@ -151,7 +175,13 @@ export default function CaptureSession() {
       </View>
       {/* The square viewfinder: exactly what the photo keeps (square.ts). */}
       <View style={{ width, height: width }} testID="session-viewfinder">
-        <CameraView ref={camera} style={styles.fill} facing="back" animateShutter={false} />
+        <CameraView
+          ref={camera}
+          style={styles.fill}
+          facing="back"
+          animateShutter={false}
+          onCameraReady={() => setCameraReady(true)}
+        />
         <View style={styles.guideWrap} pointerEvents="none">
           <View style={styles.guide} />
         </View>

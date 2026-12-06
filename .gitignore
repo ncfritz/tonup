@@ -23,3 +23,7 @@ __pycache__/
 # Camera model training (datasets and checkpoints stay out of git)
 /ml/data/
 /ml/runs/
+
+# Written by @bacons/apple-targets at prebuild (targets/*/expo-target.config.js has the source)
+/targets/*/Assets.xcassets/
+/targets/*/Info.plist
