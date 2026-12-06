@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDbForTests, db } from './db/client';
-import { captures, sessions, sessionTags } from './db/schema';
-import { sessionSummaries } from './sessionSummaries';
+import { captures, labelDarts, labelPoints, labels, sessions, sessionTags } from './db/schema';
+import { sessionSummaries, sessionVisits } from './sessionSummaries';
 
 let dir: string;
 beforeEach(() => {
@@ -85,5 +86,68 @@ describe('session summaries for the phone', () => {
         unlabelled: 0,
       },
     ]);
+  });
+});
+
+describe('a session’s visits for the phone', () => {
+  it('lists them oldest first with their current labels, rejected ones left out', () => {
+    session('s', '2026-11-18T10:00:00.000Z');
+    const at = (n: number) => new Date(Date.parse('2026-11-18T10:00:00.000Z') + n * 1000);
+    const insert = (id: string, status: 'labelled' | 'unlabelled' | 'rejected', n: number) =>
+      db()
+        .insert(captures)
+        .values({
+          id,
+          sessionId: 's',
+          photo: `${id}.jpg`,
+          width: 400,
+          height: 300,
+          takenAt: at(n),
+          status,
+          createdAt: new Date(),
+        })
+        .run();
+    insert('later', 'unlabelled', 2);
+    insert('first', 'labelled', 1);
+    insert('gone', 'rejected', 3);
+    const labelId = db()
+      .insert(labels)
+      .values({ captureId: 'first', version: 1, source: 'phone', createdAt: new Date() })
+      .returning({ id: labels.id })
+      .get().id;
+    db().update(captures).set({ labelId }).where(eq(captures.id, 'first')).run();
+    db()
+      .insert(labelPoints)
+      .values([
+        { labelId, kind: 'cal20', x: 0.5, y: 0.1 },
+        { labelId, kind: 'bull', x: 0.5, y: 0.5 },
+      ])
+      .run();
+    db()
+      .insert(labelDarts)
+      .values([
+        { labelId, idx: 1, entered: null, scored: '5', x: 0.4, y: 0.2, onWire: true },
+        { labelId, idx: 0, entered: 'T20', scored: 'T20', x: 0.5, y: 0.2 },
+        { labelId, idx: 2, entered: 'Miss', x: null, y: null },
+      ])
+      .run();
+
+    const s = sessionVisits('s')!;
+    expect(s.visits).toBe(2);
+    expect(s.visitsList.map((v) => [v.id, v.status])).toEqual([
+      ['first', 'labelled'],
+      ['later', 'unlabelled'],
+    ]);
+    expect(s.visitsList[0]).toMatchObject({
+      createdAt: at(1).toISOString(),
+      calibration: [{ x: 0.5, y: 0.1 }, null, null, null, { x: 0.5, y: 0.5 }],
+      darts: [
+        { value: 'T20', x: 0.5, y: 0.2, onWire: false },
+        { value: '5', x: 0.4, y: 0.2, onWire: true },
+        { value: 'Miss', x: null, y: null, onWire: false },
+      ],
+    });
+    expect(s.visitsList[1]!.darts).toEqual([]);
+    expect(sessionVisits('nope')).toBeNull();
   });
 });

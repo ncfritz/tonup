@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Image, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +25,8 @@ import {
 } from '@/features/capture-lab/SessionBits';
 import { labStanding } from '@/features/capture-lab/outbox';
 import { labPhotoUrl } from '@/features/capture-lab/lab';
+import { fetchLabSession } from '@/features/capture-lab/labData';
+import { labSessionPhotos, useLabSessionCache } from '@/features/capture-lab/labSession';
 import { LabPill, useLabState } from '@/features/capture-lab/LabPill';
 import { useCapture } from '@/features/capture-lab/store';
 import { useSyncWithLab } from '@/features/capture-lab/syncLab';
@@ -47,6 +49,23 @@ export default function SessionPhotos() {
   const head = summary ?? onLab;
   const labUrl = useCapture((s) => s.labUrl);
   const labOk = useLabState() === 'ok';
+  // Its visits, from Lab: drawn like the phone's own (Lab's thumbnails, or from each label).
+  const fromLab = useLabSessionCache((c) => c.sessions[id]);
+  const [labFailed, setLabFailed] = useState(false);
+  const onLabId = onLab?.id;
+  useEffect(() => {
+    if (!onLabId || !labUrl) return;
+    let live = true;
+    void fetchLabSession(labUrl, onLabId).then((r) => {
+      if (!live) return;
+      if (r.ok) useLabSessionCache.getState().put(r.data);
+      else setLabFailed(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [onLabId, labUrl]);
+  const labPhotos = onLab && fromLab ? labSessionPhotos(fromLab) : [];
 
   const load = useCallback(() => {
     try {
@@ -82,7 +101,7 @@ export default function SessionPhotos() {
     ]);
   };
 
-  const shown = photos.filter((p) => filter === 'all' || p.status === filter);
+  const shown = onLab ? labPhotos : photos.filter((p) => filter === 'all' || p.status === filter);
   const tile = Math.floor((width - 32 - (COLUMNS - 1) * 6) / COLUMNS);
   const queue = () => labelQueue(fileDrafts, { session: id });
   const filters: {
@@ -186,13 +205,19 @@ export default function SessionPhotos() {
               })}
             </Text>
             <Text>{t('labOnly.note')}</Text>
+            {!fromLab ? (
+              <Text variant="caption" tone="muted" testID="photos-lab-loading">
+                {labFailed ? t('labOnly.cantLoad') : t('labOnly.loading')}
+              </Text>
+            ) : null}
           </View>
-        ) : shown.length === 0 ? (
+        ) : null}
+        {onLab && !fromLab ? null : shown.length === 0 ? (
           <Text tone="muted">{t('photos.none')}</Text>
         ) : (
           <View style={styles.grid}>
             {shown.map((p) => {
-              const n = photos.indexOf(p) + 1;
+              const n = (onLab ? labPhotos : photos).indexOf(p) + 1;
               // A Label later photo labelled in Lab: its label is there, not on the phone.
               const labLabelled = p.inLab && p.status !== 'unlabelled';
               const label =
@@ -209,7 +234,8 @@ export default function SessionPhotos() {
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   style={[styles.tile, { width: tile, height: tile }]}
-                  disabled={labLabelled}
+                  // A session only Lab has: its visits to label are labelled in Lab.
+                  disabled={labLabelled || (!!onLab && p.status === 'unlabelled')}
                   onPress={() =>
                     p.status === 'unlabelled'
                       ? void startLabelling(queue(), p.id)

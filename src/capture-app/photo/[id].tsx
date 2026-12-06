@@ -9,6 +9,7 @@ import { fitBoard } from '@/domain/camera';
 import { PhotoMarkup, type MarkupDart } from '@/features/camera/PhotoMarkup';
 import { labPhotoUrl } from '@/features/capture-lab/lab';
 import { LabPill, useLabState } from '@/features/capture-lab/LabPill';
+import { findLabVisit, labVisitLabel, useLabSessionCache } from '@/features/capture-lab/labSession';
 import { sessionPhotos } from '@/features/capture-lab/outbox';
 import { fileDrafts, fileOutbox } from '@/features/capture-lab/outboxFiles';
 import { addTips } from '@/features/capture-lab/queue';
@@ -32,22 +33,32 @@ export default function SavedPhoto() {
   const { theme } = useUnistyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [scale, setScale] = useState(1);
+  // A session only Lab has: its visits, as Lab sent them to the session screen.
+  const labSessions = useLabSessionCache((c) => c.sessions);
   const found = useMemo(() => {
     try {
       const pending = fileOutbox.pending().find((i) => i.id === id);
       if (pending) return { item: pending, uri: fileOutbox.photoUri(id), sent: false };
       const sent = fileOutbox.sent().find((i) => i.id === id);
-      return sent ? { item: sent, uri: fileOutbox.sentPhotoUri(id), sent: true } : null;
+      if (sent) return { item: sent, uri: fileOutbox.sentPhotoUri(id), sent: true };
     } catch {
-      return null;
+      // Not on the phone: perhaps Lab's.
     }
-  }, [id]);
+    const onLab = findLabVisit(labSessions, id);
+    return onLab
+      ? { item: { id, label: labVisitLabel(onLab.session, onLab.visit) }, uri: null, sent: true }
+      : null;
+  }, [id, labSessions]);
   const label = found?.item.label;
 
   // The session's saved visits, for "Photo n of N" and the arrows. Label later photos aren't
   // here: tapping one starts labelling it.
   const siblings = useMemo(() => {
     if (!label) return [];
+    const onLab = labSessions[label.sessionId];
+    if (onLab && findLabVisit({ [onLab.id]: onLab }, label.id)) {
+      return onLab.visitsList.filter((v) => v.status !== 'unlabelled');
+    }
     try {
       return sessionPhotos(fileOutbox, fileDrafts, label.sessionId).filter(
         (p) => p.status === 'labelled' || p.status === 'values-only',
@@ -55,7 +66,7 @@ export default function SavedPhoto() {
     } catch {
       return [];
     }
-  }, [label]);
+  }, [label, labSessions]);
   const at = siblings.findIndex((p) => p.id === id);
   const go = (to: number) => {
     const next = siblings[to];

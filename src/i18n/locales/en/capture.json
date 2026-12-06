@@ -489,7 +489,9 @@
     "unknown": "Lab not reachable"
   },
   "labOnly": {
-    "note": "This session is on Lab; its photos aren't on this phone. Open Lab to see them.",
+    "note": "This session is on Lab; its photos aren't on this phone. They show from Lab, and each visit is drawn from its label when Lab can't send the photo.",
+    "loading": "Getting its visits from Lab…",
+    "cantLoad": "Couldn't get its visits from Lab. Open Lab to see them.",
     "counts": "{labelled} labelled · {valuesOnly} values only · {unlabelled} to label in Lab"
   }
 }

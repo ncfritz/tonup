@@ -135,3 +135,45 @@ it('moves to the session’s next visit, which opens on its photo', async () => 
   await fireEvent(screen.getByTestId('viewer-marks'), 'valueChange', false);
   expect(screen.queryByTestId('snap-photo-tip-1')).toBeNull();
 });
+
+it('shows a visit of a session only Lab has, drawn from its label while Lab is down', async () => {
+  const { useLabSessionCache } = jest.requireActual<typeof import('./labSession')>('./labSession');
+  useLabSessionCache.getState().put({
+    id: 'lab-s',
+    startedAt: '2026-11-01T10:00:00.000Z',
+    tags: [],
+    split: 'train',
+    visits: 3,
+    labelled: 2,
+    valuesOnly: 0,
+    unlabelled: 1,
+    visitsList: [
+      {
+        ...mockSent.label,
+        id: 'L1',
+        status: 'labelled',
+        darts: [{ x: 0.5, y: 0.3, value: 'T20', onWire: false }],
+      },
+      { ...mockSent.label, id: 'L2', status: 'unlabelled', darts: [] },
+      {
+        ...mockSent.label,
+        id: 'L3',
+        status: 'labelled',
+        darts: [{ x: null, y: null, value: '5', onWire: false }],
+      },
+    ],
+  });
+  mockId = 'L1';
+  await act(async () => {
+    await recheckLab('my-mac.local:3100', async () => ({ ok: false, error: 'down' }));
+  });
+  await act(async () => {
+    await render(<SavedPhoto />);
+  });
+  // The one still to label isn't among them.
+  expect(screen.getByTestId('viewer-count')).toHaveTextContent('Photo 1 of 2');
+  expect(screen.getByTestId('saved-total')).toHaveTextContent('60');
+  expect(screen.getByRole('radio', { name: 'Board' })).toBeSelected();
+  await fireEvent.press(screen.getByTestId('viewer-next'));
+  expect(mockSetId).toHaveBeenCalledWith('L3');
+});

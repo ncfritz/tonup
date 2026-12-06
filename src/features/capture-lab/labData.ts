@@ -323,3 +323,22 @@ export function betterCandidate(models: ModelScores[]): ModelScores | null {
     ) ?? null
   );
 }
+
+/** A visit of a session only Lab has, with its label (lab/src/lib/sessionSummaries.ts). */
+export interface LabVisit {
+  id: string;
+  createdAt: string;
+  width: number;
+  height: number;
+  status: 'labelled' | 'values-only' | 'unlabelled';
+  calibration: ({ x: number; y: number } | null)[];
+  darts: { x: number | null; y: number | null; value: string; onWire: boolean }[];
+}
+
+export interface LabSessionDetail extends LabSession {
+  visitsList: LabVisit[];
+}
+
+/** One session's visits and labels, for showing a session the phone hasn't got. */
+export const fetchLabSession = (url: string, sessionId: string, f?: typeof fetch) =>
+  call<LabSessionDetail>(url, `/api/sessions/${encodeURIComponent(sessionId)}`, undefined, f);
