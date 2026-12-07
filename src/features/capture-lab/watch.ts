@@ -150,6 +150,7 @@ function saveDraft(
       session: p.session,
       width: p.state.photo.width,
       height: p.state.photo.height,
+      ...(p.state.photo.zoom ? { zoom: p.state.photo.zoom } : {}),
     },
     p.state.photo.uri,
   );
@@ -161,7 +162,12 @@ function saveRead(
   deps: WatchDeps,
   p: { id: string; createdAt: string; session: SessionInfo; state: VisitState },
 ) {
-  const file = labelFile(p.state, { id: p.id, createdAt: p.createdAt, session: p.session });
+  const file = labelFile(p.state, {
+    id: p.id,
+    createdAt: p.createdAt,
+    session: p.session,
+    zoom: p.state.photo.zoom,
+  });
   deps.outbox.put(file, p.state.photo.uri);
   useCapture
     .getState()

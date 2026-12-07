@@ -8,7 +8,7 @@ Pod::Spec.new do |s|
   s.platforms      = { :ios => '18.0' }
   s.source         = { git: '' }
   s.static_framework = true
-  s.frameworks     = 'Vision', 'CoreML', 'UIKit', 'Accelerate'
+  s.frameworks     = 'Vision', 'CoreML', 'UIKit', 'Accelerate', 'AVFoundation'
 
   s.dependency 'ExpoModulesCore'
 

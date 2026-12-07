@@ -20,6 +20,8 @@ export interface Photo {
   uri: string;
   width: number;
   height: number;
+  /** The camera's zoom when it was taken (1× is the wide lens), when Capture knows it. */
+  zoom?: number;
 }
 
 /** A dart as entered: the scorer's label ("T20", "5", "25", "Bull"), or a dart with no tip. */

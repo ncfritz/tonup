@@ -1,8 +1,21 @@
 // The on-device keypoint detector (modules/dart-vision, ADR 0011). Without the native module
 // (tests, or a build without it) detection reports no model, so the app marks darts by hand.
-import DartVision, { type DetectResult, type VisionCapabilities } from '@modules/dart-vision';
+import DartVision, {
+  type BackCameraZoom,
+  type DetectResult,
+  type VisionCapabilities,
+} from '@modules/dart-vision';
 
-export type { DetectResult, VisionCapabilities };
+export type { BackCameraZoom, DetectResult, VisionCapabilities };
+
+/** The back camera's zoom range (TU Capture's zoom); null without the native side or a camera. */
+export function backCameraZoom(): BackCameraZoom | null {
+  try {
+    return DartVision?.backCameraZoom?.() ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export async function visionCapabilities(): Promise<VisionCapabilities> {
   if (!DartVision) return { model: false, version: null };

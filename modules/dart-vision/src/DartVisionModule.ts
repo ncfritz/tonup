@@ -27,7 +27,16 @@ export interface DetectResult {
   tips: NativeKeypoint[];
 }
 
+/** The back camera's zoom range (src/features/capture-lab/cameraZoom.ts › CameraZoomRange). */
+export interface BackCameraZoom {
+  wide: number;
+  max: number;
+  lenses: number[];
+}
+
 declare class DartVisionModule extends NativeModule {
+  /** The camera expo-camera shows from the back, and its zoom range; null without one. */
+  backCameraZoom?(): BackCameraZoom | null;
   getCapabilitiesAsync(): Promise<VisionCapabilities>;
   /** Loads the model again (after a new one was put in Documents/models). */
   reloadModelAsync(): Promise<VisionCapabilities>;

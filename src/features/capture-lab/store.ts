@@ -31,6 +31,8 @@ export interface CaptureState {
   sessionsShown: 'all' | 'unsynced';
   /** The last session's tags: a session started from the watch gets them. */
   lastTags: string[];
+  /** The session camera's zoom (×, 1 is the wide lens), kept from one session to the next. */
+  cameraZoom: number;
 }
 
 export interface ReadTally {
@@ -53,6 +55,7 @@ const DEFAULTS: CaptureState = {
   readsSinceBlind: 0,
   readTally: NO_READS,
   lastTags: [],
+  cameraZoom: 1,
 };
 
 interface Actions {
@@ -74,7 +77,7 @@ export const useCapture = create<CaptureState & Actions>((set, get) => {
   const update = (change: Partial<CaptureState>) => {
     set(change);
     const { labUrl, prefill, session, visits, theme, appearance, valuesInput } = get();
-    const { readsSinceBlind, readTally, sessionsShown, lastTags } = get();
+    const { readsSinceBlind, readTally, sessionsShown, lastTags, cameraZoom } = get();
     persist({
       labUrl,
       prefill,
@@ -87,6 +90,7 @@ export const useCapture = create<CaptureState & Actions>((set, get) => {
       readsSinceBlind,
       readTally,
       lastTags,
+      cameraZoom,
     });
   };
   return {
@@ -137,6 +141,7 @@ export function hydrateCapture() {
         delete saved.sessionsShown;
       }
       if (saved.lastTags && !Array.isArray(saved.lastTags)) delete saved.lastTags;
+      if (typeof saved.cameraZoom !== 'number' || !(saved.cameraZoom >= 1)) delete saved.cameraZoom;
       useCapture.setState({ ...DEFAULTS, ...saved });
     }
   } catch {

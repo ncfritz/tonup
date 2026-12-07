@@ -344,7 +344,7 @@ function Labeller({ initial, shot }: { initial: VisitState; shot: Shot }) {
     // A draft, or a visit labelled again, keeps its ID and the time it was taken.
     const id = draft?.id ?? saved?.id ?? randomUUID();
     const createdAt = draft?.createdAt ?? saved?.createdAt ?? new Date().toISOString();
-    const zoom = draft?.zoom ?? saved?.zoom;
+    const zoom = draft?.zoom ?? saved?.zoom ?? s.photo.zoom;
     const file = labelFile(s, { id, createdAt, session, zoom }, valuesOnly);
     try {
       fileOutbox.put(file, s.photo.uri);
@@ -390,6 +390,7 @@ function Labeller({ initial, shot }: { initial: VisitState; shot: Shot }) {
           session,
           width: s.photo.width,
           height: s.photo.height,
+          ...(s.photo.zoom ? { zoom: s.photo.zoom } : {}),
         },
         s.photo.uri,
       );

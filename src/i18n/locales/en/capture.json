@@ -75,6 +75,7 @@
     },
     "coach": "Board in the circle · snap, then pull the darts",
     "shutter": "Take photo",
+    "zoomTo": "Zoom to {x}",
     "permission": "Capture needs the camera to photograph the board.",
     "allow": "Allow the camera",
     "openSettings": "Open Settings",

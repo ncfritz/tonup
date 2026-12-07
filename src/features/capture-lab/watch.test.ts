@@ -173,6 +173,20 @@ describe('the watch', () => {
     expect(replies.at(-1)).toEqual({ type: 'saved', id: 'id2', withValues: false });
   });
 
+  it('keeps the camera’s zoom with the photo, in a draft and in a label', async () => {
+    const { deps, items, draftItems } = setup();
+    useCapture
+      .getState()
+      .startSession({ id: 's', startedAt: '2026-12-06T19:00:00Z', tags: [], plan: readsOn });
+    setWatchCamera(async () => ({ ...photo, zoom: 2.5 }));
+    await handleWatchCommand({ cmd: 'snap' }, deps);
+    await handleWatchCommand({ cmd: 'save', id: 'id1', withValues: true }, deps);
+    expect(items.get('id1')!.label.zoom).toBe(2.5);
+    await handleWatchCommand({ cmd: 'snap' }, deps);
+    await handleWatchCommand({ cmd: 'save', id: 'id2', withValues: false }, deps);
+    expect(draftItems.get('id2')!.zoom).toBe(2.5);
+  });
+
   it('keeps an unanswered read to label later when the session ends', async () => {
     const { deps, draftItems } = setup();
     useCapture

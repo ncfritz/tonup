@@ -19,6 +19,11 @@ public class DartVisionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DartVision")
 
+    /// The back camera's zoom range, for TU Capture's zoom (BackCamera.swift); null without one.
+    Function("backCameraZoom") { () -> [String: Any]? in
+      BackCamera.zoomRange()
+    }
+
     AsyncFunction("getCapabilitiesAsync") { () -> [String: Any] in
       self.loadModel()
       return ["model": self.model != nil, "version": self.version ?? NSNull()]
