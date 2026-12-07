@@ -3,6 +3,7 @@
 import {
   AimOutlined,
   AlertOutlined,
+  CheckOutlined,
   CameraOutlined,
   DeleteOutlined,
   HistoryOutlined,
@@ -101,9 +102,21 @@ function guessNote(from: GuessSource, photos: number): string {
   return 'A board square on in the middle: no labelled photos to go by yet.';
 }
 
+/**
+ * Where the editor starts. A photo with no board points starts on the points of the session's
+ * last photo labelled before it (the phone tends to stay put), each to check or accept.
+ */
+/** The board points the editor starts with that came from the previous photo, to check. */
+function initialGuessed(c: CaptureDetail): ReadonlySet<CalibrationId> {
+  if (c.points.length || !c.previous) return new Set();
+  return new Set(Object.keys(c.previous.points) as CalibrationId[]);
+}
+
 function initial(c: CaptureDetail): LabelInput {
+  const own = pointsMap(c.points);
+  const fromPrevious = !Object.keys(own).length && c.previous ? c.previous.points : null;
   return {
-    points: pointsMap(c.points),
+    points: fromPrevious ? { ...fromPrevious } : own,
     darts: c.darts.map((d) => ({
       entered: d.entered,
       tip: d.x !== null && d.y !== null ? { x: d.x, y: d.y } : null,
@@ -123,8 +136,12 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
   const router = useRouter();
   const [label, setLabel] = useState<LabelInput>(() => initial(capture));
   const [selected, setSelected] = useState<Selected>(null);
-  // Board points Auto-place put down and nobody has moved yet: a guess to check, not a label.
-  const [guessed, setGuessed] = useState<ReadonlySet<CalibrationId>>(new Set());
+  // Board points put down for the player (from the previous photo, or by Auto-place) that nobody
+  // has moved or accepted yet: a guess to check, not a label.
+  const [guessed, setGuessed] = useState<ReadonlySet<CalibrationId>>(() => initialGuessed(capture));
+  const [placedFrom, setPlacedFrom] = useState<'previous' | 'auto' | null>(() =>
+    initialGuessed(capture).size ? 'previous' : null,
+  );
   const [showBeds, setShowBeds] = useState(true);
   const [mode, setMode] = useState<'move' | 'add'>('move');
   const [zoom, setZoom] = useState(1);
@@ -404,14 +421,28 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     setMoving(false);
   };
 
-  /** Puts the points not placed yet where the guess says, fitted to any already placed. */
+  /** The points placed and checked: not still to check. */
+  const checked = Object.fromEntries(
+    Object.entries(label.points).filter(([id]) => !guessed.has(id as CalibrationId)),
+  ) as LabelInput['points'];
+  /**
+   * Puts the points not placed yet, and those still to check, where the guess says, fitted to
+   * the points already checked.
+   */
   const autoPlace = () => {
-    const add = alignGuess(capture.guess.points, label.points, W, H);
+    const add = alignGuess(capture.guess.points, checked, W, H);
     const ids = Object.keys(add) as CalibrationId[];
     if (!ids.length) return;
-    update({ ...label, points: { ...label.points, ...add } });
-    setGuessed(new Set([...guessed, ...ids]));
+    update({ ...label, points: { ...checked, ...add } });
+    setGuessed(new Set(ids));
+    setPlacedFrom('auto');
     setSelected(null);
+  };
+  /** Takes every point still to check as it is. */
+  const acceptPlaced = () => {
+    setGuessed(new Set());
+    setPlacedFrom(null);
+    setDirty(true);
   };
   /** Takes an auto-placed point as it is. */
   const keepGuess = (id: CalibrationId) =>
@@ -512,7 +543,9 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
                     {flag === 'error'
                       ? `${measured.fit?.errors[id]?.toFixed(0)} mm out: check it`
                       : guessed.has(id)
-                        ? 'Auto-placed: drag it onto the point'
+                        ? placedFrom === 'previous'
+                          ? 'From the previous photo: drag it onto the point'
+                          : 'Auto-placed: drag it onto the point'
                         : label.points[id]
                           ? 'Placed ✓'
                           : sel
@@ -536,17 +569,34 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
             );
           })}
           <div className={styles.pointsFoot}>
-            {CALIBRATION_IDS.some((id) => !label.points[id]) ? (
+            {guessed.size ? (
+              <Flex vertical gap={4} style={{ marginTop: 8 }}>
+                <Button block icon={<CheckOutlined />} onClick={acceptPlaced}>
+                  Accept placed points
+                </Button>
+                <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 12 }}>
+                  {placedFrom === 'previous' && capture.previous ? (
+                    <>
+                      Placed where they were on{' '}
+                      <Link href={`/captures/${capture.previous.id}`}>the previous photo</Link>.
+                    </>
+                  ) : (
+                    'Placed by Auto-place.'
+                  )}{' '}
+                  Accept them if they sit on their spots, or drag each that doesn’t.
+                </Typography.Paragraph>
+              </Flex>
+            ) : null}
+            {CALIBRATION_IDS.some((id) => !label.points[id] || guessed.has(id)) ? (
               <div style={{ marginTop: 8 }}>
-                <Button icon={<ThunderboltOutlined />} onClick={autoPlace}>
-                  Auto-place{' '}
-                  {CALIBRATION_IDS.some((id) => label.points[id]) ? 'the rest' : 'points'}
+                <Button block icon={<ThunderboltOutlined />} onClick={autoPlace}>
+                  Auto-place {Object.keys(checked).length ? 'the rest' : 'points'}
                 </Button>
                 <Typography.Paragraph type="secondary" style={{ margin: '4px 0 0', fontSize: 12 }}>
                   {guessNote(capture.guess.from, capture.guess.photos)} A starting point: drag each
                   onto its spot.
-                  {CALIBRATION_IDS.some((id) => label.points[id])
-                    ? ' Fitted to the points already placed.'
+                  {Object.keys(checked).length
+                    ? ' Fitted to the points already checked.'
                     : ' Place one or two first for a closer guess.'}
                 </Typography.Paragraph>
               </div>
@@ -1213,6 +1263,8 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
                 disabled={!dirty}
                 onClick={() => {
                   setLabel(initial(capture));
+                  setGuessed(initialGuessed(capture));
+                  setPlacedFrom(initialGuessed(capture).size ? 'previous' : null);
                   setDirty(false);
                 }}
               >

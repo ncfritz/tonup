@@ -392,6 +392,11 @@ export interface CaptureDetail extends CaptureCard {
   prefill: CapturePrefill | null;
   /** A first guess at the board points, for Auto-place (guess.ts). */
   guess: PointGuess;
+  /**
+   * The board points of the session's last photo labelled before this one: where the editor
+   * starts when this one has none (the phone tends to stay put), to check or accept.
+   */
+  previous: { id: string; points: GuessPoints } | null;
   /** How the phone's label was made, and the model's read if it read the visit. */
   howLabelled: HowLabelled | null;
 }
@@ -635,8 +640,35 @@ export function getCapture(id: string): CaptureDetail | null {
     nextReviewId: nextReview,
     prefill: prefillOf(c.id, c.labelId ? (darts.get(c.labelId)?.length ?? 0) : 0),
     guess: pointGuess(c),
+    previous: previousPoints(c),
     howLabelled: howLabelledOf(c),
   };
+}
+
+/** The board points of the session's last photo with any, taken before this one. */
+function previousPoints(c: { id: string; sessionId: string; takenAt: Date }) {
+  const d = db();
+  const prev = d
+    .select({ id: captures.id, labelId: captures.labelId })
+    .from(captures)
+    .where(
+      and(
+        eq(captures.sessionId, c.sessionId),
+        ne(captures.id, c.id),
+        lt(captures.takenAt, c.takenAt),
+        inArray(captures.status, ['labelled', 'values-only']),
+        sql`exists (select 1 from ${labelPoints} where ${labelPoints.labelId} = ${captures.labelId})`,
+      ),
+    )
+    .orderBy(desc(captures.takenAt))
+    .limit(1)
+    .get();
+  if (!prev?.labelId) return null;
+  const points: GuessPoints = {};
+  for (const p of d.select().from(labelPoints).where(eq(labelPoints.labelId, prev.labelId)).all()) {
+    points[p.kind as keyof GuessPoints] = { x: p.x, y: p.y };
+  }
+  return { id: prev.id, points };
 }
 
 /**
