@@ -9,12 +9,16 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   notInArray,
   sql,
 } from 'drizzle-orm';
 
+import { CALIBRATION_IDS } from '@domain/camera';
+
+import { isTipless } from './conditions';
 import { db } from './db/client';
 import { defaultPoints, medianPoints, nearest, type GuessPoints, type PointGuess } from './guess';
 import { BLIND_DISAGREED, CORRECTED, MODEL_WRONG, READ_FIXED } from './prefill';
@@ -388,6 +392,8 @@ export interface CaptureDetail extends CaptureCard {
   nextId: string | null;
   /** The next capture that needs a look, after this one. */
   nextReviewId: string | null;
+  /** The next capture still to label (nextToLabel). */
+  nextToLabelId: string | null;
   /** What the model pre-filled on the phone and how much of it the player kept. */
   prefill: CapturePrefill | null;
   /** A first guess at the board points, for Auto-place (guess.ts). */
@@ -638,11 +644,68 @@ export function getCapture(id: string): CaptureDetail | null {
     prevId: neighbour('prev'),
     nextId: neighbour('next'),
     nextReviewId: nextReview,
+    nextToLabelId: nextToLabel(c),
     prefill: prefillOf(c.id, c.labelId ? (darts.get(c.labelId)?.length ?? 0) : 0),
     guess: pointGuess(c),
     previous: previousPoints(c),
     howLabelled: howLabelledOf(c),
   };
+}
+
+/**
+ * The next capture still to label (conditions.ts › needsLabelling: unlabelled, or a board point
+ * or a dart's tip not placed), after this one: later in its session, else earlier in it, else
+ * in other sessions, newest first.
+ */
+export function nextToLabel(c: { id: string; sessionId: string; takenAt: Date }): string | null {
+  const d = db();
+  const rows = d
+    .select({
+      id: captures.id,
+      sessionId: captures.sessionId,
+      takenAt: captures.takenAt,
+      status: captures.status,
+      labelId: captures.labelId,
+    })
+    .from(captures)
+    .where(and(ne(captures.status, 'rejected'), ne(captures.id, c.id)))
+    .all();
+  if (!rows.length) return null;
+  const pointCount = new Map(
+    d
+      .select({ labelId: labelPoints.labelId, n: sql<number>`count(distinct ${labelPoints.kind})` })
+      .from(labelPoints)
+      .groupBy(labelPoints.labelId)
+      .all()
+      .map((r) => [r.labelId, Number(r.n)]),
+  );
+  const tipMissing = new Set(
+    d
+      .select({ labelId: labelDarts.labelId, entered: labelDarts.entered })
+      .from(labelDarts)
+      .where(isNull(labelDarts.x))
+      .all()
+      .filter((r) => !isTipless(r.entered))
+      .map((r) => r.labelId),
+  );
+  const toLabel = rows.filter(
+    (r) =>
+      r.status === 'unlabelled' ||
+      !r.labelId ||
+      (pointCount.get(r.labelId) ?? 0) < CALIBRATION_IDS.length ||
+      tipMissing.has(r.labelId),
+  );
+  const t = c.takenAt.getTime();
+  const mine = toLabel
+    .filter((r) => r.sessionId === c.sessionId)
+    .sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
+  const later = mine.find(
+    (r) => r.takenAt.getTime() > t || (r.takenAt.getTime() === t && r.id > c.id),
+  );
+  if (later) return later.id;
+  if (mine[0]) return mine[0].id;
+  const others = toLabel.sort((a, b) => b.takenAt.getTime() - a.takenAt.getTime());
+  return others[0]?.id ?? null;
 }
 
 /** The board points of the session's last photo with any, taken before this one. */

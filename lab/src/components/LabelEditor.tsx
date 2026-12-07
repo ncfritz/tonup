@@ -458,7 +458,8 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     setSelected(null);
   };
 
-  const save = async (andNext: boolean) => {
+  /** Saves, then opens `next` (the next to label or to review), or stays. */
+  const save = async (next: string | null) => {
     setSaving(true);
     const res = await fetch(`/api/captures/${capture.id}/label`, {
       method: 'PUT',
@@ -472,11 +473,12 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     }
     setDirty(false);
     message.success('Saved as a new label version');
-    if (andNext && capture.nextReviewId) router.push(`/captures/${capture.nextReviewId}`);
+    if (next) router.push(`/captures/${next}`);
     else router.refresh();
   };
-  // Hotkeys: D adds a dart, P auto-places points, A accepts placed points, ⌘S saves, ⇧⌘S saves
-  // and goes to the next to review (Ctrl elsewhere). Not while typing in a field.
+  // Hotkeys: D adds a dart, P auto-places points, A accepts placed points, S saves and goes to
+  // the next to label, ⌘S saves, ⇧⌘S saves and goes to the next to review (Ctrl elsewhere). Not
+  // while typing in a field.
   // ⌘ on a Mac, Ctrl elsewhere (⌘ while rendering on the server).
   const mac = useSyncExternalStore(
     noSubscribe,
@@ -484,15 +486,16 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     () => true,
   );
   useEffect(() => {
-    const saveKey = (andNext: boolean) => {
-      if (!dirty || saving || (andNext && !capture.nextReviewId)) return;
-      if (!guessed.size) return void save(andNext);
+    const saveKey = (next: string | null | false) => {
+      // false: there's nowhere to go next.
+      if (!dirty || saving || next === false) return;
+      if (!guessed.size) return void save(next);
       modal.confirm({
         title: uncheckedTitle(guessed.size),
         content: UNCHECKED_NOTE,
         okText: 'Save anyway',
         cancelText: 'Check them',
-        onOk: () => save(andNext),
+        onOk: () => save(next),
       });
     };
     const onKey = (e: KeyboardEvent) => {
@@ -504,11 +507,12 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
       if (e.metaKey || e.ctrlKey) {
         if (key !== 's') return;
         e.preventDefault();
-        saveKey(e.shiftKey);
+        saveKey(e.shiftKey ? (capture.nextReviewId ?? false) : null);
         return;
       }
       if (e.shiftKey || e.repeat) return;
-      if (key === 'd') setMode(mode === 'add' ? 'move' : 'add');
+      if (key === 's') saveKey(capture.nextToLabelId ?? false);
+      else if (key === 'd') setMode(mode === 'add' ? 'move' : 'add');
       else if (key === 'p' && canAutoPlace) autoPlace();
       else if (key === 'a' && guessed.size) acceptPlaced();
       else return;
@@ -1286,17 +1290,28 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
             <Flex vertical gap={8}>
               <SaveButton
                 unchecked={guessed.size}
-                onSave={() => save(false)}
+                onSave={() => save(null)}
                 disabled={!dirty}
                 loading={saving}
               >
                 Save label
                 <Key on={dirty}>{mac ? '⌘S' : 'Ctrl+S'}</Key>
               </SaveButton>
+              {capture.nextToLabelId ? (
+                <SaveButton
+                  unchecked={guessed.size}
+                  onSave={() => save(capture.nextToLabelId)}
+                  disabled={!dirty}
+                  loading={saving}
+                >
+                  Save, next to label
+                  <Key on={dirty}>S</Key>
+                </SaveButton>
+              ) : null}
               {capture.nextReviewId ? (
                 <SaveButton
                   unchecked={guessed.size}
-                  onSave={() => save(true)}
+                  onSave={() => save(capture.nextReviewId)}
                   disabled={!dirty}
                   loading={saving}
                 >
@@ -1348,9 +1363,9 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
               the board.
             </Typography.Paragraph>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              Keys: D adds a dart, P auto-places points, A accepts placed points,{' '}
-              {mac ? '⌘S' : 'Ctrl+S'} saves, {mac ? '⇧⌘S' : 'Ctrl+Shift+S'} saves and goes to the
-              next to review.
+              Keys: D adds a dart, P auto-places points, A accepts placed points, S saves and goes
+              to the next to label, {mac ? '⌘S' : 'Ctrl+S'} saves, {mac ? '⇧⌘S' : 'Ctrl+Shift+S'}{' '}
+              saves and goes to the next to review.
             </Typography.Paragraph>
           </div>
         </div>
