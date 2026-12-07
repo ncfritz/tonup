@@ -38,6 +38,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent,
   type ReactNode,
 } from 'react';
@@ -132,7 +133,7 @@ function initial(c: CaptureDetail): LabelInput {
  * values, and the label's history. Each save is a new label version.
  */
 export function LabelEditor({ capture }: { capture: CaptureDetail }) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const router = useRouter();
   const [label, setLabel] = useState<LabelInput>(() => initial(capture));
   const [selected, setSelected] = useState<Selected>(null);
@@ -444,6 +445,8 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     setPlacedFrom(null);
     setDirty(true);
   };
+  const canAutoPlace = CALIBRATION_IDS.some((id) => !label.points[id] || guessed.has(id));
+
   /** Takes an auto-placed point as it is. */
   const keepGuess = (id: CalibrationId) =>
     setGuessed(new Set([...guessed].filter((g) => g !== id)));
@@ -472,6 +475,49 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
     if (andNext && capture.nextReviewId) router.push(`/captures/${capture.nextReviewId}`);
     else router.refresh();
   };
+  // Hotkeys: D adds a dart, P auto-places points, A accepts placed points, ⌘S saves, ⇧⌘S saves
+  // and goes to the next to review (Ctrl elsewhere). Not while typing in a field.
+  // ⌘ on a Mac, Ctrl elsewhere (⌘ while rendering on the server).
+  const mac = useSyncExternalStore(
+    noSubscribe,
+    () => /Mac|iPhone|iPad/.test(navigator.userAgent),
+    () => true,
+  );
+  useEffect(() => {
+    const saveKey = (andNext: boolean) => {
+      if (!dirty || saving || (andNext && !capture.nextReviewId)) return;
+      if (!guessed.size) return void save(andNext);
+      modal.confirm({
+        title: uncheckedTitle(guessed.size),
+        content: UNCHECKED_NOTE,
+        okText: 'Save anyway',
+        cancelText: 'Check them',
+        onOk: () => save(andNext),
+      });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]'))
+        return;
+      const key = e.key.toLowerCase();
+      if (e.metaKey || e.ctrlKey) {
+        if (key !== 's') return;
+        e.preventDefault();
+        saveKey(e.shiftKey);
+        return;
+      }
+      if (e.shiftKey || e.repeat) return;
+      if (key === 'd') setMode(mode === 'add' ? 'move' : 'add');
+      else if (key === 'p' && canAutoPlace) autoPlace();
+      else if (key === 'a' && guessed.size) acceptPlaced();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const looksRight = async () => {
     const res = await fetch(`/api/captures/${capture.id}/review`, { method: 'POST' });
     if (!res.ok) return message.error('Couldn’t update the review queue');
@@ -573,6 +619,7 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
               <Flex vertical gap={4} style={{ marginTop: 8 }}>
                 <Button block icon={<CheckOutlined />} onClick={acceptPlaced}>
                   Accept placed points
+                  <Key>A</Key>
                 </Button>
                 <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 12 }}>
                   {placedFrom === 'previous' && capture.previous ? (
@@ -587,10 +634,11 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
                 </Typography.Paragraph>
               </Flex>
             ) : null}
-            {CALIBRATION_IDS.some((id) => !label.points[id] || guessed.has(id)) ? (
+            {canAutoPlace ? (
               <div style={{ marginTop: 8 }}>
                 <Button block icon={<ThunderboltOutlined />} onClick={autoPlace}>
                   Auto-place {Object.keys(checked).length ? 'the rest' : 'points'}
+                  <Key>P</Key>
                 </Button>
                 <Typography.Paragraph type="secondary" style={{ margin: '4px 0 0', fontSize: 12 }}>
                   {guessNote(capture.guess.from, capture.guess.photos)} A starting point: drag each
@@ -1082,6 +1130,7 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
               aria-pressed={mode === 'add'}
             >
               {mode === 'add' ? 'Cancel adding' : 'Add dart'}
+              <Key on={mode === 'add'}>D</Key>
             </Button>
           </div>
           {needs.list.length ? (
@@ -1242,6 +1291,7 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
                 loading={saving}
               >
                 Save label
+                <Key on={dirty}>{mac ? '⌘S' : 'Ctrl+S'}</Key>
               </SaveButton>
               {capture.nextReviewId ? (
                 <SaveButton
@@ -1251,6 +1301,7 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
                   loading={saving}
                 >
                   Save, next to review
+                  <Key on={dirty}>{mac ? '⇧⌘S' : 'Ctrl+Shift+S'}</Key>
                 </SaveButton>
               ) : null}
               {MODEL_WRONG.some((r) => capture.review?.includes(r)) && !dirty ? (
@@ -1296,6 +1347,11 @@ export function LabelEditor({ capture }: { capture: CaptureDetail }) {
               move it; one with no position yet goes where you click. A tip is where the dart enters
               the board.
             </Typography.Paragraph>
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+              Keys: D adds a dart, P auto-places points, A accepts placed points,{' '}
+              {mac ? '⌘S' : 'Ctrl+S'} saves, {mac ? '⇧⌘S' : 'Ctrl+Shift+S'} saves and goes to the
+              next to review.
+            </Typography.Paragraph>
           </div>
         </div>
 
@@ -1329,6 +1385,31 @@ function Halo({ x, y, r, tone }: { x: number; y: number; r: number; tone: NeedTo
  * Saving asks first while auto-placed points haven't been moved or kept: they're a guess, and
  * a guess saved as a label teaches the model the wrong board. With none, it saves on the click.
  */
+const noSubscribe = () => () => {};
+
+const uncheckedTitle = (n: number) => `${n} placed point${n === 1 ? '' : 's'} not checked`;
+const UNCHECKED_NOTE = 'Each is a guess until it’s dragged onto its spot or accepted. Save anyway?';
+
+/** A button's hotkey, after its label: `on` for a filled (primary) button. */
+function Key({ children, on }: { children: ReactNode; on?: boolean }) {
+  return (
+    <kbd
+      aria-hidden
+      style={{
+        marginLeft: 6,
+        padding: '0 5px',
+        borderRadius: 4,
+        fontSize: 11,
+        fontFamily: 'inherit',
+        lineHeight: '16px',
+        background: on ? 'rgba(255, 255, 255, 0.22)' : 'var(--ant-color-fill-secondary)',
+      }}
+    >
+      {children}
+    </kbd>
+  );
+}
+
 function SaveButton({
   unchecked,
   onSave,
@@ -1356,8 +1437,8 @@ function SaveButton({
   if (!unchecked || disabled) return button;
   return (
     <Popconfirm
-      title={`${unchecked} auto-placed point${unchecked === 1 ? '' : 's'} not checked`}
-      description="Each is a guess until it's dragged onto its spot. Save anyway?"
+      title={uncheckedTitle(unchecked)}
+      description={UNCHECKED_NOTE}
       okText="Save anyway"
       cancelText="Check them"
       onConfirm={onSave}
